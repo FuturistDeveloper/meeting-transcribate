@@ -1,0 +1,101 @@
+services:
+  postgres:
+    image: postgres:15-alpine
+    restart: always
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=aiops
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: always
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  minio:
+    image: minio/minio
+    restart: always
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+
+  app:
+    build:
+      context: ./final-product
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
+        AUTH_SECRET: ${AUTH_SECRET}
+        DATABASE_URL: ${DATABASE_URL}
+        GITHUB_OAUTH_TOKEN: ${GITHUB_OAUTH_TOKEN}
+        STRIPE_API_KEY: ${STRIPE_API_KEY}
+        STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET}
+        NEXT_PUBLIC_STRIPE_PRO_MONTHLY_PLAN_ID: ${NEXT_PUBLIC_STRIPE_PRO_MONTHLY_PLAN_ID}
+        NEXT_PUBLIC_STRIPE_PRO_YEARLY_PLAN_ID: ${NEXT_PUBLIC_STRIPE_PRO_YEARLY_PLAN_ID}
+        NEXT_PUBLIC_STRIPE_BUSINESS_MONTHLY_PLAN_ID: ${NEXT_PUBLIC_STRIPE_BUSINESS_MONTHLY_PLAN_ID}
+        NEXT_PUBLIC_STRIPE_BUSINESS_YEARLY_PLAN_ID: ${NEXT_PUBLIC_STRIPE_BUSINESS_YEARLY_PLAN_ID}
+    restart: always
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      REDIS_URL: redis://redis:6379
+    env_file:
+      - .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  bot-engine:
+    build:
+      context: ./apps/bot-engine
+      dockerfile: Dockerfile
+    restart: always
+    shm_size: "2gb"
+    environment:
+      REDIS_URL: redis://redis:6379
+      MINIO_ENDPOINT: minio
+      MINIO_PORT: "9000"
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+      MINIO_BUCKET: recordings
+      WEBHOOK_URL: http://app:3000/api/v1/recordings/webhook
+    depends_on:
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:

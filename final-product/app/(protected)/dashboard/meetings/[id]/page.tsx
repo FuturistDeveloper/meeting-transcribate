@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect, use, useRef } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useEffect, useRef } from "react";
+import { useRouter, useParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
 import {
@@ -158,12 +158,14 @@ const MEETING_TYPES = [
     { id: "interview", label: "INTERVIEW", color: "bg-pink-500/20 text-pink-400 border-pink-500/30" },
 ];
 
-export default function MeetingPage({ params }: PageProps) {
-    const { id } = use(params);
+export default function MeetingPage() {
+    const params = useParams();
+    const id = params.id as string;
     const router = useRouter();
 
     // State
     const [transcript, setTranscript] = useState<TranscriptData | null>(null);
+    const [audioUrl, setAudioUrl] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
     const [activeTab, setActiveTab] = useState<"transcript" | "summary" | "protocol">("transcript");
     const [showExportMenu, setShowExportMenu] = useState(false);
@@ -242,9 +244,12 @@ export default function MeetingPage({ params }: PageProps) {
                 if (response.ok) {
                     const data = await response.json();
                     setTranscript(data.transcript);
+                    // Prefer audioUrl for audio player, fallback to videoUrl
+                    const mediaUrl = data.audioUrl || data.videoUrl;
+                    console.log('[MeetingPage] Media URL:', mediaUrl);
+                    setAudioUrl(mediaUrl);
                 }
 
-                // Try to load saved analysis
                 try {
                     const analysisResponse = await fetch(`/api/v1/recordings/${id}/analysis`);
                     if (analysisResponse.ok) {
@@ -299,49 +304,7 @@ export default function MeetingPage({ params }: PageProps) {
                             setMeetingHeader(analysis.meeting_header);
                         }
 
-                        // --- PROTOCOL GENERATION ---
-                        const handleGenerateProtocol = async (blocks: any[]) => {
-                            setIsAnalyzing(true);
-                            setAnalysisPhase(0);
-                            setConstructorMode(false);
 
-                            // Start analysis animation
-                            const phaseInterval = setInterval(() => {
-                                setAnalysisPhase(prev => (prev + 1) % analysisPhases.length);
-                            }, 3000);
-
-                            try {
-                                // Call backend with selected blocks
-                                const response = await fetch(`/api/v1/recordings/${id}/analyze`, {
-                                    method: "POST",
-                                    headers: { "Content-Type": "application/json" },
-                                    body: JSON.stringify({
-                                        language: "ru",
-                                        blocks: blocks // Sending blocks to backend
-                                    })
-                                });
-                                if (response.ok) {
-                                    // Poll for completion
-                                    const pollInterval = setInterval(async () => {
-                                        const statusRes = await fetch(`/api/v1/recordings/${id}`);
-                                        if (statusRes.ok) {
-                                            const data = await statusRes.json();
-                                            if (data.status === "completed") {
-                                                clearInterval(pollInterval);
-                                                clearInterval(phaseInterval);
-                                                setIsAnalyzed(true);
-                                                // Reload page to fetch new analysis
-                                                window.location.reload();
-                                            }
-                                        }
-                                    }, 2000);
-                                }
-                            } catch (error) {
-                                console.error("Failed to generate protocol:", error);
-                                clearInterval(phaseInterval);
-                                setIsAnalyzing(false);
-                            }
-                        };
                         // --- POPULATE SUMMARY TAB DATA FROM PROTOCOL BLOCKS ---
                         if (analysis.blocks && analysis.blocks.length > 0) {
                             // 1. Extract Decisions
@@ -506,6 +469,50 @@ export default function MeetingPage({ params }: PageProps) {
     }, []);
 
     // Audio playback handled by WaveformPlayer
+
+    // --- PROTOCOL GENERATION ---
+    const handleGenerateProtocol = async (blocks: any[]) => {
+        setIsAnalyzing(true);
+        setAnalysisPhase(0);
+        setConstructorMode(false);
+
+        // Start analysis animation
+        const phaseInterval = setInterval(() => {
+            setAnalysisPhase(prev => (prev + 1) % analysisPhases.length);
+        }, 3000);
+
+        try {
+            // Call backend with selected blocks
+            const response = await fetch(`/api/v1/recordings/${id}/analyze`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    language: "ru",
+                    blocks: blocks // Sending blocks to backend
+                })
+            });
+            if (response.ok) {
+                // Poll for completion
+                const pollInterval = setInterval(async () => {
+                    const statusRes = await fetch(`/api/v1/recordings/${id}`);
+                    if (statusRes.ok) {
+                        const data = await statusRes.json();
+                        if (data.status === "completed") {
+                            clearInterval(pollInterval);
+                            clearInterval(phaseInterval);
+                            setIsAnalyzed(true);
+                            // Reload page to fetch new analysis
+                            window.location.reload();
+                        }
+                    }
+                }, 2000);
+            }
+        } catch (error) {
+            console.error("Failed to generate protocol:", error);
+            clearInterval(phaseInterval);
+            setIsAnalyzing(false);
+        }
+    };
 
     const updateActionItem = (id: string, field: keyof ActionItem, value: any) => {
         setActionItems(prev => prev.map(item =>
@@ -1069,9 +1076,11 @@ export default function MeetingPage({ params }: PageProps) {
                 </div>
 
                 {/* Audio Player */}
-                <div className="mb-8">
-                    <WaveformPlayer audioUrl={`/api/v1/recordings/${id}/audio`} />
-                </div>
+                {audioUrl && (
+                    <div className="mb-8 w-full bg-black/40 backdrop-blur-md border border-white/10 rounded-2xl p-4 flex items-center gap-6 shadow-lg">
+                        <WaveformPlayer audioUrl={audioUrl} />
+                    </div>
+                )}
 
                 <div className="grid grid-cols-3 gap-6">
                     {/* Main Content Area */}

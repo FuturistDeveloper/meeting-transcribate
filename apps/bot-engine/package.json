@@ -1,0 +1,23 @@
+{
+  "name": "bot-engine",
+  "version": "1.0.0",
+  "description": "Meeting bot engine for Yandex Telemost recording",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "dev": "ts-node src/index.ts"
+  },
+  "dependencies": {
+    "ioredis": "^5.3.2",
+    "minio": "^7.1.3",
+    "playwright": "^1.40.0",
+    "fluent-ffmpeg": "^2.1.2"
+  },
+  "devDependencies": {
+    "@types/fluent-ffmpeg": "^2.1.24",
+    "@types/node": "^20.10.0",
+    "typescript": "^5.3.0",
+    "ts-node": "^10.9.2"
+  }
+}

@@ -53,6 +53,7 @@ model User {
   id            String    @id @default(cuid())
   name          String?
   email         String?   @unique
+  password      String?
   emailVerified DateTime?
   image         String?
   createdAt     DateTime  @default(now()) @map(name: "created_at")
@@ -61,6 +62,7 @@ model User {
 
   accounts Account[]
   sessions Session[]
+  recordings Recording[]
 
   stripeCustomerId       String?   @unique @map(name: "stripe_customer_id")
   stripeSubscriptionId   String?   @unique @map(name: "stripe_subscription_id")
@@ -78,3 +80,39 @@ model VerificationToken {
   @@unique([identifier, token])
   @@map(name: "verification_tokens")
 }
+
+enum RecordingStatus {
+  PENDING
+  JOINING
+  RECORDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model Recording {
+  id          String          @id @default(cuid())
+  userId      String
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  title       String?
+  meetingUrl  String
+  platform    String          // zoom, google_meet, teams
+  botName     String          @default("Futurist AI Notetaker")
+  
+  status      RecordingStatus @default(PENDING)
+  duration    Int?            // seconds
+  
+  audioUrl    String?         // MinIO URL
+  transcript  String?         @db.Text
+  summary     String?         @db.Text
+  
+  startedAt   DateTime?
+  endedAt     DateTime?
+  createdAt   DateTime        @default(now()) @map("created_at")
+  updatedAt   DateTime        @updatedAt @map("updated_at")
+
+  @@index([userId])
+  @@map("recordings")
+}
+

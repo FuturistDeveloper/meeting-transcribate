@@ -16,9 +16,11 @@ import Link from "next/link";
 
 interface Recording {
   id: string;
-  filename: string;
+  title: string;
+  meetingUrl: string;
+  platform: string;
   status: string;
-  created_at: string;
+  createdAt: string;
 }
 
 export default function DashboardPage() {
@@ -46,8 +48,10 @@ export default function DashboardPage() {
         const response = await fetch("/api/v1/recordings");
         if (response.ok) {
           const data = await response.json();
-          setMeetings(data.slice(0, 3)); // Only show 3 recent
-          setMeetingsCount(data.length);
+          // API returns { recordings, pagination }
+          const recordings = data.recordings || [];
+          setMeetings(recordings.slice(0, 3)); // Only show 3 recent
+          setMeetingsCount(recordings.length);
         }
       } catch (error) {
         console.error("Error fetching meetings:", error);
@@ -365,17 +369,17 @@ export default function DashboardPage() {
                   <div className="flex justify-between items-start">
                     <div>
                       <h3 className="font-bold text-white group-hover:text-primary transition-colors">
-                        {meeting.filename}
+                        {meeting.title?.replace(/^recall:.*$/, "Meeting") || "Meeting Recording"}
                       </h3>
                       <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
                         <span className="bg-muted px-1.5 py-0.5 rounded uppercase text-[10px] tracking-wider">
-                          {meeting.status === "completed" ? "Ready" : meeting.status}
+                          {meeting.status === "COMPLETED" ? "Ready" : meeting.status}
                         </span>
-                        <span>{new Date(meeting.created_at).toLocaleDateString("ru-RU")}</span>
+                        <span>{new Date(meeting.createdAt).toLocaleDateString("ru-RU")}</span>
                       </div>
                     </div>
                     <div className="flex flex-col items-end gap-1">
-                      {meeting.status === 'processing' ? (
+                      {meeting.status === 'PROCESSING' || meeting.status === 'JOINING' || meeting.status === 'RECORDING' ? (
                         <span className="text-xs font-bold text-primary flex items-center gap-1">
                           <Loader2 className="w-3 h-3 animate-spin" /> Processing
                         </span>

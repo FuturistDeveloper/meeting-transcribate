@@ -34,11 +34,11 @@ export default function LoginPage() {
             Welcome back
           </h1>
           <p className="text-sm text-muted-foreground">
-            Enter your email to sign in to your account
+            Enter your email and password to sign in
           </p>
         </div>
         <Suspense>
-          <UserAuthForm />
+          <UserAuthForm type="login" />
         </Suspense>
         <p className="px-8 text-center text-sm text-muted-foreground">
           <Link

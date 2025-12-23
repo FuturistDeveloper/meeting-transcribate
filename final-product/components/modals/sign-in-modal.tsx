@@ -1,4 +1,4 @@
-import { signIn } from "next-auth/react";
+import Link from "next/link";
 import {
   Dispatch,
   SetStateAction,
@@ -19,8 +19,6 @@ function SignInModal({
   showSignInModal: boolean;
   setShowSignInModal: Dispatch<SetStateAction<boolean>>;
 }) {
-  const [signInClicked, setSignInClicked] = useState(false);
-
   return (
     <Modal showModal={showSignInModal} setShowModal={setShowSignInModal}>
       <div className="w-full">
@@ -30,31 +28,27 @@ function SignInModal({
           </a>
           <h3 className="font-urban text-2xl font-bold">Sign In</h3>
           <p className="text-sm text-gray-500">
-            This is strictly for demo purposes - only your email and profile
-            picture will be stored.
+            Sign in to access your account and dashboard.
           </p>
         </div>
 
         <div className="flex flex-col space-y-4 bg-secondary/50 px-4 py-8 md:px-16">
-          <Button
-            variant="default"
-            disabled={signInClicked}
-            onClick={() => {
-              setSignInClicked(true);
-              signIn("google", { redirect: false }).then(() =>
-                setTimeout(() => {
-                  setShowSignInModal(false);
-                }, 400),
-              );
-            }}
-          >
-            {signInClicked ? (
-              <Icons.spinner className="mr-2 size-4 animate-spin" />
-            ) : (
-              <Icons.google className="mr-2 size-4" />
-            )}{" "}
-            Sign In with Google
-          </Button>
+          <Link href="/login" onClick={() => setShowSignInModal(false)}>
+            <Button variant="default" className="w-full">
+              <Icons.user className="mr-2 size-4" />
+              Sign In with Email
+            </Button>
+          </Link>
+          <p className="text-center text-sm text-muted-foreground">
+            Don&apos;t have an account?{" "}
+            <Link
+              href="/register"
+              className="underline underline-offset-4 hover:text-primary"
+              onClick={() => setShowSignInModal(false)}
+            >
+              Sign Up
+            </Link>
+          </p>
         </div>
       </div>
     </Modal>

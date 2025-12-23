@@ -1,15 +1,15 @@
-import Link from "next/link"
+import Link from "next/link";
+import { Suspense } from "react";
 
-import { cn } from "@/lib/utils"
-import { buttonVariants } from "@/components/ui/button"
-import { Icons } from "@/components/shared/icons"
-import { UserAuthForm } from "@/components/forms/user-auth-form"
-import { Suspense } from "react"
+import { cn } from "@/lib/utils";
+import { buttonVariants } from "@/components/ui/button";
+import { Icons } from "@/components/shared/icons";
+import { UserAuthForm } from "@/components/forms/user-auth-form";
 
 export const metadata = {
   title: "Create an account",
   description: "Create an account to get started.",
-}
+};
 
 export default function RegisterPage() {
   return (
@@ -32,7 +32,7 @@ export default function RegisterPage() {
               Create an account
             </h1>
             <p className="text-sm text-muted-foreground">
-              Enter your email below to create your account
+              Enter your details below to create your account
             </p>
           </div>
           <Suspense>
@@ -58,5 +58,5 @@ export default function RegisterPage() {
         </div>
       </div>
     </div>
-  )
+  );
 }
