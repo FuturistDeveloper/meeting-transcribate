@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
-import { recallService } from "@/lib/recall";
 
 interface TranscriptWord {
     text: string;
@@ -13,6 +12,7 @@ interface TranscriptWord {
 
 /**
  * Get analysis (transcript) for a recording
+ * Transcript is stored in the database (populated by webhook or direct storage)
  */
 export async function GET(
     req: Request,
@@ -60,56 +60,11 @@ export async function GET(
             }
         }
 
-        // Extract Recall bot ID
-        const recallBotId = recording.title?.startsWith("recall:")
-            ? recording.title.replace("recall:", "")
-            : null;
-
-        if (!recallBotId) {
-            return NextResponse.json(
-                { error: "No transcript available" },
-                { status: 404 }
-            );
-        }
-
-        // Try to fetch transcript from Recall.ai
-        try {
-            const transcript = await recallService.getTranscript(recallBotId);
-
-            if (transcript) {
-                // Store transcript for future use
-                await prisma.recording.update({
-                    where: { id: params.id },
-                    data: { transcript },
-                });
-
-                try {
-                    const parsed = JSON.parse(transcript);
-                    return NextResponse.json({
-                        transcript: parsed,
-                        text: Array.isArray(parsed)
-                            ? parsed.map((w: TranscriptWord) => w.text).join(" ")
-                            : transcript,
-                    });
-                } catch {
-                    return NextResponse.json({
-                        transcript: null,
-                        text: transcript,
-                    });
-                }
-            }
-
-            return NextResponse.json(
-                { error: "Transcript not ready yet" },
-                { status: 404 }
-            );
-        } catch (error: any) {
-            console.error("Error fetching transcript from Recall:", error);
-            return NextResponse.json(
-                { error: "Failed to fetch transcript" },
-                { status: 500 }
-            );
-        }
+        // No transcript available yet
+        return NextResponse.json(
+            { error: "Transcript not available yet" },
+            { status: 404 }
+        );
     } catch (error) {
         console.error("Get analysis error:", error);
         return NextResponse.json(

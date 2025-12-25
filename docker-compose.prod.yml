@@ -1,0 +1,160 @@
+# =============================================================================
+# Futurist Meeting Bot - Production Docker Compose
+# =============================================================================
+# 
+# Domains:
+#   - meet.futurist-ai.ru     → app (Next.js)
+#   - meetdata.futurist-ai.ru → minio (recordings storage)
+#
+# Ports used (bind to 127.0.0.1 for nginx proxy):
+#   - 3003: app
+#   - 5443: postgres
+#   - 6380: redis
+#   - 9002: minio API
+#   - 9003: minio console
+#
+# =============================================================================
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: futurist-meeting-postgres
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: aiops
+    ports:
+      - "127.0.0.1:5443:5432"
+    volumes:
+      - futurist_meeting_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - futurist-meeting
+
+  redis:
+    image: redis:7-alpine
+    container_name: futurist-meeting-redis
+    restart: always
+    ports:
+      - "127.0.0.1:6380:6379"
+    volumes:
+      - futurist_meeting_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - futurist-meeting
+
+  minio:
+    image: minio/minio
+    container_name: futurist-meeting-minio
+    restart: always
+    ports:
+      # API - proxied by nginx as meetdata.futurist-ai.ru
+      - "127.0.0.1:9002:9000"
+      # Console (optional admin access)
+      - "127.0.0.1:9003:9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+    command: server /data --console-address ":9001"
+    volumes:
+      - futurist_meeting_minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+    networks:
+      - futurist-meeting
+
+  app:
+    build:
+      context: ./final-product
+      dockerfile: Dockerfile
+      args:
+        # Required for Next.js build
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-https://meet.futurist-ai.ru}
+        AUTH_SECRET: ${AUTH_SECRET:-dummy-secret-for-build}
+        DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@postgres:5432/aiops}
+        GITHUB_OAUTH_TOKEN: ${GITHUB_OAUTH_TOKEN:-dummy}
+        STRIPE_API_KEY: ${STRIPE_API_KEY:-sk_test_dummy}
+        STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-whsec_dummy}
+        NEXT_PUBLIC_STRIPE_PRO_MONTHLY_PLAN_ID: ${NEXT_PUBLIC_STRIPE_PRO_MONTHLY_PLAN_ID:-price_dummy}
+        NEXT_PUBLIC_STRIPE_PRO_YEARLY_PLAN_ID: ${NEXT_PUBLIC_STRIPE_PRO_YEARLY_PLAN_ID:-price_dummy}
+        NEXT_PUBLIC_STRIPE_BUSINESS_MONTHLY_PLAN_ID: ${NEXT_PUBLIC_STRIPE_BUSINESS_MONTHLY_PLAN_ID:-price_dummy}
+        NEXT_PUBLIC_STRIPE_BUSINESS_YEARLY_PLAN_ID: ${NEXT_PUBLIC_STRIPE_BUSINESS_YEARLY_PLAN_ID:-price_dummy}
+    container_name: futurist-meeting-app
+    restart: always
+    ports:
+      - "127.0.0.1:3003:3000"
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/aiops
+      AUTH_SECRET: ${AUTH_SECRET}
+      REDIS_URL: redis://redis:6379
+      # MinIO public endpoint for browser access
+      MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:-https://meetdata.futurist-ai.ru}
+      # Meeting bot connection
+      MEETING_BOT_URL: http://meeting-bot:3000
+      MEETING_BOT_BEARER_TOKEN: ${MEETING_BOT_BEARER_TOKEN:-}
+      MEETING_BOT_TEAM_ID: ${MEETING_BOT_TEAM_ID:-futurist-team}
+    env_file:
+      - .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - futurist-meeting
+
+  meeting-bot:
+    build:
+      context: ./apps/meeting-bot-fork
+      dockerfile: Dockerfile.production
+    container_name: futurist-meeting-bot
+    restart: always
+    shm_size: "2gb"
+    environment:
+      NODE_ENV: production
+      DISPLAY: ":99"
+      # Storage - MinIO
+      STORAGE_PROVIDER: s3
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-minioadmin}
+      S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
+      S3_BUCKET_NAME: recordings
+      S3_REGION: us-east-1
+      S3_USE_MINIO_COMPATIBILITY: "true"
+      # Webhook notifications
+      NOTIFY_WEBHOOK_ENABLED: "true"
+      NOTIFY_WEBHOOK_URL: http://app:3000/api/v1/recordings/webhook
+      AUTH_BASE_URL_V2: http://app:3000/api/v1/recordings
+      # Redis
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_CONSUMER_ENABLED: "false"
+    depends_on:
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    networks:
+      - futurist-meeting
+
+volumes:
+  futurist_meeting_postgres_data:
+  futurist_meeting_redis_data:
+  futurist_meeting_minio_data:
+
+networks:
+  futurist-meeting:
+    driver: bridge

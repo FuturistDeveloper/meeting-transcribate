@@ -2,7 +2,19 @@ import { NextResponse } from "next/server";
 
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
-import { recallService } from "@/lib/recall";
+
+// Convert internal Docker MinIO URL to browser-accessible URL
+function fixMinioUrl(url: string | null): string | null {
+    if (!url) return null;
+
+    // Replace internal Docker hostname with public endpoint
+    const publicEndpoint = process.env.MINIO_PUBLIC_ENDPOINT || "http://localhost:9000";
+
+    // Handle both minio:9000 and http://minio:9000 patterns
+    return url
+        .replace(/http:\/\/minio:9000/g, publicEndpoint)
+        .replace(/minio:9000/g, publicEndpoint.replace('http://', ''));
+}
 
 export async function GET(
     req: Request,
@@ -32,57 +44,16 @@ export async function GET(
             );
         }
 
-        // Extract Recall bot ID if exists
-        const recallBotId = recording.title?.startsWith("recall:")
-            ? recording.title.replace("recall:", "")
-            : null;
-
-        let videoUrl = recording.audioUrl;
-        let audioUrl = recording.audioUrl;
-        let recallData: any = null;
-
-        // If we have a Recall bot ID, try to get more data
-        if (recallBotId && recording.status === "COMPLETED") {
-            try {
-                const botData = await recallService.getBot(recallBotId);
-                recallData = botData;
-
-                // Get video URL from media_shortcuts first (preferred)
-                if (botData.recordings && botData.recordings.length > 0) {
-                    const firstRecording = botData.recordings[0];
-
-                    // Check for video_mixed URL
-                    const videoMixedUrl = firstRecording.media_shortcuts?.video_mixed?.data?.download_url;
-                    if (videoMixedUrl) {
-                        videoUrl = videoMixedUrl;
-                    }
-
-                    // Check for audio_mixed URL (preferred for audio player)
-                    const audioMixedUrl = firstRecording.media_shortcuts?.audio_mixed?.data?.download_url;
-                    if (audioMixedUrl) {
-                        audioUrl = audioMixedUrl;
-                    } else {
-                        // Fallback to video URL for audio
-                        audioUrl = videoUrl;
-                    }
-                }
-
-                // Fallback to direct video_url on bot if no media_shortcuts
-                if (!videoUrl && botData.video_url) {
-                    videoUrl = botData.video_url;
-                    audioUrl = botData.video_url;
-                }
-            } catch (e) {
-                console.log("Could not fetch Recall bot data:", e);
-            }
-        }
+        // audioUrl is populated by webhook from meeting-bot
+        // Fix the URL for browser access (minio:9000 -> localhost:9000)
+        const videoUrl = fixMinioUrl(recording.audioUrl);
+        const audioUrl = fixMinioUrl(recording.audioUrl);
 
         return NextResponse.json({
             ...recording,
             videoUrl,
             audioUrl,
-            recallData,
-            title: recording.title?.replace(/^recall:.*$/, "Meeting Recording") || "Meeting Recording",
+            title: recording.title || "Meeting Recording",
         });
     } catch (error) {
         console.error("Get recording error:", error);
